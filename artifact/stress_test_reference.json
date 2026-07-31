@@ -1,0 +1,67 @@
+{
+  "horizon": 512,
+  "seeds": 12,
+  "depth": 9,
+  "methods": {
+    "multiscale": {
+      "mean_cumulative_gap": 2.069875343550795,
+      "std_cumulative_gap": 0.3403561444798117,
+      "min_cumulative_gap": 1.4347168304232685,
+      "max_cumulative_gap": 2.5437855389689457,
+      "proxies": 6427,
+      "proof_certificate": 7.664847832786665
+    },
+    "fixed $\\epsilon=1/4$": {
+      "mean_cumulative_gap": 88.92121712666246,
+      "std_cumulative_gap": 52.589183358270425,
+      "min_cumulative_gap": 8.207705831471102,
+      "max_cumulative_gap": 151.73000770148877,
+      "proxies": 13,
+      "proof_certificate": 259.70043971814107
+    },
+    "fixed $\\epsilon=1/32$": {
+      "mean_cumulative_gap": 21.318795155995364,
+      "std_cumulative_gap": 6.069965062244814,
+      "min_cumulative_gap": 14.372788107420835,
+      "max_cumulative_gap": 31.64452291611952,
+      "proxies": 101,
+      "proof_certificate": 38.658211482751796
+    },
+    "best fixed in hindsight": {
+      "mean_cumulative_gap": 2.004932843522762,
+      "std_cumulative_gap": 0.3069763185627589,
+      "min_cumulative_gap": 1.4424295267226683,
+      "max_cumulative_gap": 2.3305558693781694,
+      "selection": "minimum final gap among the nine hierarchy tolerances for each target",
+      "selected_proxy_counts": [
+        1609,
+        3217,
+        3217,
+        3217,
+        3217,
+        3217,
+        3217,
+        3217,
+        1609,
+        3217,
+        3217,
+        1609
+      ],
+      "selected_tolerances": [
+        0.001953125,
+        0.0009765625,
+        0.0009765625,
+        0.0009765625,
+        0.0009765625,
+        0.0009765625,
+        0.0009765625,
+        0.0009765625,
+        0.001953125,
+        0.0009765625,
+        0.0009765625,
+        0.001953125
+      ],
+      "mean_single_scale_certificate": 12.651612318170416
+    }
+  }
+}

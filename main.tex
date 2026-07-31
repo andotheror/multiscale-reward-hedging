@@ -1,0 +1,910 @@
+\documentclass{article}
+
+\usepackage{iclr2027_conference,times}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,graphicx,microtype,url,xcolor}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb R}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prb}{\mathbb P}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\cR}{\mathcal R}
+\newcommand{\cG}{\mathcal G}
+\newcommand{\cA}{\mathcal A}
+\newcommand{\cX}{\mathcal X}
+\newcommand{\Gap}{\operatorname{gap}}
+\newcommand{\Ncov}{\mathcal N}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+
+\title{Multiscale Reward Hedging from Correct Demonstrations}
+\author{\textbf{Pahan Dewasurendra} \\ Johns Hopkins University \\ July 30, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Learning from correct demonstrations is harder than supervised learning when many answers are
+correct: after predicting, the learner sees one valid answer but not whether its own answer was
+valid, nor any reward. Existing reward-hedging guarantees consequently assume a finite reward
+class. We give the first horizon-free guarantee for continuous classes. The key is to hedge in one
+shared vote over tolerant optimality tests at every accuracy scale. A target reward has one
+surviving proxy per scale, and a prediction with gap above that scale doubles the proxy. This
+yields the simultaneous tail bound
+\[
+ |\{t:\ell_t>2^{-j}\}|\leq
+ \log_2\Ncov(\cG,2^{-j-1})+j,
+\]
+where $\cG$ is the class of optimality-gap functions. Integrating the tails gives cumulative hidden
+gap bounded by a metric-entropy integral, independently of the number of rounds. Polynomial
+entropy $(A/\epsilon)^d$ gives $O(d\log A)$ total gap and a fast $O(d/m)$ statistical rate.
+For bounded linear contextual recommendation, the result is $O(d)$ regret for arbitrary compact
+menus. This is the first polynomial finite bound without structural restrictions on the menus,
+at the price of improper and generally inefficient prediction. We also prove an $\Omega(d)$ lower
+bound, low-rank and bounded ReLU-network corollaries, and a robust theorem that adds only the
+demonstrator's cumulative suboptimality. A reproducible adaptive stress test illustrates the
+predicted scale adaptation and verifies the finite certificate. The proof uses only action
+demonstrations and never observes a reward or a loss.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+A question can have many correct answers. A recommendation menu can have several optimal
+items. An expert demonstration reveals one of them, but it does not reveal the reward function,
+the full set of good answers, or whether a learner's different answer was also good. This is the
+feedback pattern of supervised fine-tuning when utility, rather than cloning one demonstrator's
+distribution, is the objective. It is also the one-step form of apprenticeship learning
+\citep{abbeel2004,syed2007}.
+
+\citet{joshi2026} formalized this problem as learning to answer from correct demonstrations.
+For a finite reward class $\cR$, their reward-hedging rule achieves $O(\log|\cR|)$ cumulative gap
+against an optimal demonstrator and a corresponding $O(\log|\cR|/m)$ statistical rate. Their
+main open question asks for continuous reward classes, naming generalized linear rewards,
+low-rank bilinear scores, and neural rewards as motivating examples. Applying a single fine
+discretization does not answer the question. An $\epsilon$-cover gives the familiar tradeoff
+$T\epsilon+\log\Ncov(\epsilon)$, which is $\Theta(d\log T)$ for a $d$-parameter class.
+
+The same barrier appears independently in contextual recommendation. Here a learner sees a
+menu $X_t\subset\R^d$, recommends $\hat x_t$, and then observes a user's optimal choice $x_t^*$
+for an unknown linear utility. The best general bounds have been $O(d\log T)$ or
+$\exp(O(d\log d))$ \citep{gollapudi2021,sakaue2025}. A 2026 result obtains finite
+$O(d\log d)$ regret for M-convex menus and identifies a general polynomial finite bound as open
+\citep{oki2026}. We resolve the menu-aware, improper version of this question with $O(d)$ regret
+for arbitrary bounded menus.
+
+Our algorithm starts from a simple observation. At accuracy $\epsilon$, every reward-gap model
+$g$ defines a binary proxy that calls an action good when $g(x,a)\leq\epsilon$. A cover element
+within $\epsilon$ of the target always calls an optimal demonstration good. If it also calls the
+learner's action good, that action has target gap at most $2\epsilon$. Thus every larger-gap round
+can multiply the proxy's weight. Running this argument separately at each scale would produce
+incompatible actions. Instead, we put all proxies at all scales into one weighted vote, with scale
+prior $2^{-j}$. One potential controls the whole hierarchy. The resulting mistake bound holds at
+every threshold simultaneously, and layer-cake integration converts it into a finite entropy sum.
+
+Our contributions are:
+\begin{itemize}
+ \item We introduce a deterministic multiscale reward-hedging algorithm for continuous reward
+ classes. For the decision-relevant gap metric, its total unobserved loss is at most
+ \begin{equation}
+ \sum_{j\geq1}2^{-j}\log_2\Ncov(\cG,2^{-j-1})+2.
+ \label{eq:introbound}
+ \end{equation}
+ The guarantee is adversarial, horizon-free, and invariant to context-dependent reward offsets.
+ A finite version uses only $\lceil\log_2T\rceil$ scales and loses at most one more.
+ \item If the normalized gap class has covering numbers at most $(A/\epsilon)^d$, the bound is
+ $d(\log_2A+3)+2$. Bounded linear contextual recommendation therefore has $O(BKd)$ regret
+ when parameters have radius $B$ and each menu has diameter $K$. Low-rank $m\times n$
+ bilinear rewards have $O(BKr(m+n))$ regret. For a $p$-parameter depth-$L$ bounded ReLU
+ reward network, we obtain an explicit $O(Gp[1+\log(1+BRS^{L-1}\sqrt L/G)])$ bound.
+ \item We prove a matching $\Omega(d)$ lower bound for a continuous class with entropy exponent
+ $d$. Under i.i.d. contexts, online-to-batch conversion gives population gap
+ $O((d+\log(1/\delta))/m)$ with high probability.
+ \item A soft multiscale update handles suboptimal demonstrations. If their cumulative target gap
+ is $\Delta_T$, the learner incurs $O(\Delta_T+d)$ for polynomial-entropy classes. No reward or
+ correctness bit is observed in either algorithm. A finite two-action stress test verifies every
+ update invariant and exhibits the scale-adaptive behavior.
+\end{itemize}
+
+The result is information-theoretic. Cover enumeration and vote maximization can be expensive,
+and the linear action predictor is generally improper. This limitation is essential to the scope of
+our contextual-recommendation claim and separates it from efficient methods that predict one
+objective vector \citep{sakaue2025,sakaue2026}.
+
+\section{Problem and closest work}
+\label{sec:setup}
+
+Let $\cX$ be a context space and let $\cA(x)$ be the nonempty action menu at $x$. A reward
+$r\in\cR$ assigns values to context-action pairs. Its decision-relevant object is the
+\emph{optimality-gap function}
+\begin{equation}
+ g_r(x,a)=\sup_{b\in\cA(x)}r(x,b)-r(x,a).
+ \label{eq:gap}
+\end{equation}
+We first normalize so $g_r\in[0,1]$, and restore scale in applications. Write
+$\cG=\{g_r:r\in\cR\}$ and equip it with
+\[
+ d_{\Gap}(r,s)=\|g_r-g_s\|_\infty.
+\]
+This pseudometric ignores arbitrary context-dependent reward offsets. It is also no larger than
+$2\|r-s\|_\infty$, so ordinary reward covers remain valid.
+
+The gap metric can be much sharper than the reward sup metric. For example, if
+$r_\theta(x,a)=u_\theta(x)+v(x,a)$ with an arbitrarily rich class of context offsets
+$u_\theta$, then every member has the same gap function. Its decision-relevant covering number is
+one even when the raw reward class is not totally bounded. This quotient geometry is necessary for
+utility claims, since demonstrations cannot identify an offset that changes no decision.
+
+On round $t$, the learner receives $x_t$, predicts $\hat a_t\in\cA(x_t)$, then observes one
+demonstration $a_t^*$. There is a fixed unknown $r_*\in\cR$. In the realizable case,
+$g_{r_*}(x_t,a_t^*)=0$, but the learner does not observe this value or its own loss
+\begin{equation}
+ \ell_t=g_{r_*}(x_t,\hat a_t).
+ \label{eq:loss}
+\end{equation}
+Contexts and the choice among optimal demonstrations may be adaptive. Let
+$\Ncov(\cG,\epsilon)$ denote the minimum cardinality of a proper $\epsilon$-cover under the sup
+metric, and assume these covering numbers are finite.
+
+\paragraph{Closest feedback models.}
+The finite-class rule of \citet{joshi2026} is the direct starting point. A countable-class extension
+assigns a summable prior and obtains a target-specific $\log(1/w_0)$ bound
+\citep{kleinberg2026}. It cannot assign positive mass to every member of an uncountable class.
+\citet{shao2026} characterize 0--1 learning when only one member of a hidden acceptable set is
+shown, using partial-feedback Littlestone dimensions over collections of policy hypotheses. Their
+result does not control real-valued reward gap or connect reward-parameter entropy to regret.
+In the same 0--1 setting, \citet{pour2026} give exact tree-dimension characterizations for
+mistake-unknown, mistake-known, and set-valued feedback, including infinite multi-label classes.
+These combinatorial characterizations decide whether finitely many validity mistakes are possible.
+They neither bound graded reward gap nor derive finite guarantees from continuous reward-parameter
+entropy.
+\citet{raman2024} study the stronger feedback model that reveals the entire acceptable set.
+
+\paragraph{Closest multiscale result.}
+\citet{doronarad2026} recently bounded realizable online regression by a Dudley-type entropy
+potential. Their protocol reveals the exact numeric label after every prediction. In our protocol,
+the numeric target gap and even the correctness of the prediction stay hidden. Our entropy shape is
+related, but the tolerant-proxy reduction and its one-vote potential are specific to action-only
+feedback.
+
+Two concurrent preprints clarify complementary frontiers. \citet{jimenez2026} give
+polynomial-time mistake-bounded generators for conjunctions, parities, and monotone Boolean
+functions with polynomially many maxterms. Their discrete language-generation algorithms do not
+address real-valued gap entropy. Their positive results underscore the importance of finding
+efficient special cases of our vote. \citet{fatemi2026} prove tight $O(d/T)$ mismatch and
+$O(d\log T)$ cumulative regret for noiseless inverse optimization under i.i.d. contexts, using
+proper consistency or incenter estimators. Our objective is different: total target reward gap under
+adversarial menus, without estimating a reward parameter. Their convex estimators and experiments
+provide a useful computational counterpart to our information-theoretic result.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llll}
+\toprule
+Setting & prior general guarantee & additional restriction & this work \\
+\midrule
+Correct demonstrations & $O(\log|\cR|)$ & finite $\cR$ & entropy integral \\
+Linear recommendation & $O(d\log T)$ & efficient & $O(d)$ \\
+Linear recommendation & $\exp(O(d\log d))$ & efficient & $O(d)$ \\
+M-convex recommendation & $O(d\log d)$ & M-convex menus & $O(d)$ \\
+\bottomrule
+\end{tabular}
+\caption{Cumulative hidden reward gap. Our recommendation bound permits arbitrary bounded menus,
+but uses an improper and generally inefficient action predictor.}
+\label{tab:comparison}
+\end{table}
+
+\section{One vote across all scales}
+\label{sec:algorithm}
+
+For $j\geq1$, set
+\[
+ \epsilon_j=2^{-j-1},\qquad \theta_j=2^{-j},\qquad \alpha_j=2^{-j}.
+\]
+Choose a proper $\epsilon_j$-cover $C_j\subset\cG$. Every $h\in C_j$ induces the tolerant
+binary proxy
+\begin{equation}
+ q_{j,h}(x,a)=\ind\{h(x,a)\leq\epsilon_j\}.
+ \label{eq:proxy}
+\end{equation}
+Initialize $w_1(j,h)=\alpha_j/|C_j|$, so the total initial weight is one. At round $t$,
+predict an action maximizing the shared vote
+\begin{equation}
+ \hat a_t\in\arg\max_{a\in\cA(x_t)}
+ S_t(a),\qquad
+ S_t(a)=\sum_{j\geq1}\sum_{h\in C_j}w_t(j,h)q_{j,h}(x_t,a).
+ \label{eq:vote}
+\end{equation}
+After observing $a_t^*$, update each proxy by
+\begin{equation}
+ w_{t+1}(j,h)=
+ \begin{cases}
+ 0,&q_{j,h}(x_t,a_t^*)=0,\\
+ 2w_t(j,h),&q_{j,h}(x_t,a_t^*)=1,\ q_{j,h}(x_t,\hat a_t)=0,\\
+ w_t(j,h),&\text{otherwise}.
+ \end{cases}
+ \label{eq:hardupdate}
+\end{equation}
+For finite menus, the maximum exists. Section~\ref{app:technical} gives two alternatives: a
+finite hierarchy for a known horizon, and summably approximate maximization for arbitrary menus.
+
+The update is ``mistake unaware.'' It never uses $\ell_t$ or checks whether $\hat a_t$ is good.
+It only compares each known proxy's two binary judgments. Importantly, the vote is global. Running
+one learner per scale and choosing among their actions would not give the potential below.
+
+\paragraph{Why one discretization stalls.}
+At a single tolerance $\epsilon$, the same argument gives at most
+$\log_2\Ncov(\cG,\epsilon)$ rounds with gap above $2\epsilon$. Bounding every other round by
+$2\epsilon$ yields
+\[
+ \sum_{t\leq T}\ell_t\leq
+ \log_2\Ncov(\cG,\epsilon)+2T\epsilon.
+\]
+For polynomial entropy, optimizing $\epsilon$ leaves a $\Theta(d\log T)$ term. The shared vote
+does not select one resolution. It pays each scale's complexity only on the loss interval represented
+by that scale.
+
+\begin{lemma}[Shared potential]
+\label{lem:potential}
+The total proxy weight $W_t=\sum_{j,h}w_t(j,h)$ never increases.
+\end{lemma}
+\begin{proof}
+Partition current weight according to the pair
+$(q(x_t,a_t^*),q(x_t,\hat a_t))\in\{0,1\}^2$, and call the four parts $W_{00},W_{01},W_{10},W_{11}$.
+Vote maximality against the demonstrated action gives
+$W_{01}+W_{11}\geq W_{10}+W_{11}$, hence $W_{10}\leq W_{01}$.
+The update changes total weight by
+$W_{10}-W_{01}-W_{00}\leq0$.
+\end{proof}
+
+\begin{lemma}[One surviving witness per scale]
+\label{lem:witness}
+Fix $j$ and choose $h_j\in C_j$ with
+$\|h_j-g_{r_*}\|_\infty\leq\epsilon_j$. This proxy is never deleted. Whenever
+$\ell_t>\theta_j$, its weight doubles.
+\end{lemma}
+\begin{proof}
+Optimality of the demonstration gives $g_{r_*}(x_t,a_t^*)=0$, so
+$h_j(x_t,a_t^*)\leq\epsilon_j$ and its proxy calls the demonstration good. If the proxy also
+calls $\hat a_t$ good, then
+\[
+ \ell_t\leq h_j(x_t,\hat a_t)+\epsilon_j\leq2\epsilon_j=\theta_j.
+\]
+The contrapositive gives the doubling claim.
+\end{proof}
+
+\section{Horizon-free entropy bounds}
+\label{sec:main}
+
+Let $M_T(u)=|\{t\leq T:\ell_t>u\}|$.
+
+\begin{theorem}[Multiscale demonstration bound]
+\label{thm:main}
+For every realizable adaptive sequence and every $T,j\geq1$, the algorithm satisfies
+\begin{equation}
+ M_T(2^{-j})\leq
+ \log_2\Ncov(\cG,2^{-j-1})+j.
+ \label{eq:tail}
+\end{equation}
+Consequently,
+\begin{equation}
+ \sum_{t=1}^T\ell_t\leq
+ \underbrace{\sum_{j\geq1}2^{-j}
+ \log_2\Ncov(\cG,2^{-j-1})}_{\mathfrak H_{\rm dyad}(\cG)}+2.
+ \label{eq:mainbound}
+\end{equation}
+Moreover,
+\begin{equation}
+ \mathfrak H_{\rm dyad}(\cG)
+ \leq4\int_0^{1/4}\log_2\Ncov(\cG,\epsilon)\,d\epsilon.
+ \label{eq:integral}
+\end{equation}
+\end{theorem}
+\begin{proof}
+The witness at scale $j$ starts with weight
+$2^{-j}/|C_j|$. Lemmas~\ref{lem:potential} and \ref{lem:witness} give
+\[
+ \frac{2^{-j}}{|C_j|}2^{M_T(2^{-j})}
+ \leq w_{T+1}(j,h_j)\leq W_{T+1}\leq1,
+\]
+which proves \eqref{eq:tail}. Since $\ell_t\in[0,1]$, layer cake gives
+$\sum_t\ell_t=\int_0^1M_T(u)du$. On
+$u\in(2^{-j},2^{-j+1}]$, monotonicity gives
+$M_T(u)\leq M_T(2^{-j})$. The interval has width $2^{-j}$. Summing
+\eqref{eq:tail} over these intervals proves \eqref{eq:mainbound}, using
+$\sum_{j\geq1}j2^{-j}=2$. Finally, monotonicity of covering numbers gives
+\[
+ 2^{-j}\log_2\Ncov(\cG,2^{-j-1})
+ \leq4\int_{2^{-j-2}}^{2^{-j-1}}
+ \log_2\Ncov(\cG,\epsilon)d\epsilon.
+\]
+The intervals partition $(0,1/4]$, proving \eqref{eq:integral}.
+\end{proof}
+
+The dyadic bound is primary. Unlike a single discretization, no term proportional to $T\epsilon$
+remains. The integral form makes its effective-dimension content transparent.
+
+\begin{corollary}[Polynomial entropy]
+\label{cor:poly}
+If $\Ncov(\cG,\epsilon)\leq(A/\epsilon)^d$ for all $\epsilon\leq1/4$, with
+$A\geq1$, then
+\begin{equation}
+ \sum_{t=1}^T\ell_t\leq d(\log_2A+3)+2.
+ \label{eq:poly}
+\end{equation}
+\end{corollary}
+\begin{proof}
+At scale $j$, the logarithm in \eqref{eq:mainbound} is at most
+$d(\log_2A+j+1)$. Use $\sum_j2^{-j}=1$ and $\sum_jj2^{-j}=2$.
+\end{proof}
+
+This dependence cannot be improved in general.
+\begin{theorem}[Dimension lower bound]
+\label{thm:lower}
+For every $d$, there is a continuous reward class with
+$\log\Ncov(\cG,\epsilon)=\Theta(d\log(1/\epsilon))$ for which every randomized
+learner has worst-case expected cumulative gap at least $d/2$.
+\end{theorem}
+\begin{proof}[Construction]
+Let $\cX=[d]$, $\cA=\{-1,+1\}$, $w\in[-1,1]^d$, and
+$r_w(i,a)=(1+aw_i)/2$. Draw $w$ uniformly from $\{-1,+1\}^d$ and present
+contexts $1,\ldots,d$. Before the first demonstration at context $i$, the transcript is independent
+of $w_i$. Every prediction is wrong with probability $1/2$, and a wrong action has unit gap.
+Yao's principle \citep{yao1977} proves the lower bound. On the positive subcube, the gap metric equals the
+$\ell_\infty$ parameter metric, which gives the entropy claim. Full details are in
+Appendix~\ref{app:lower}.
+\end{proof}
+
+\section{Continuous reward classes}
+\label{sec:applications}
+
+We state results at their natural gap scale. If $0\leq g_r\leq G$, apply the preceding theorem to
+$g_r/G$ and multiply the bound by $G$.
+
+\begin{corollary}[Linear contextual recommendation]
+\label{cor:linear}
+Let $r_w(x,a)=\ip{w}{\phi(x,a)}$, with $\|w\|_2\leq B$, and suppose each feature
+menu has Euclidean diameter at most $K$. There is a deterministic menu-aware action predictor
+with
+\begin{equation}
+ \sum_{t=1}^T
+ \left[\max_{a\in\cA(x_t)}\ip{w_*}{\phi(x_t,a)}
+ -\ip{w_*}{\phi(x_t,\hat a_t)}\right]
+ \leq BK\{d(\log_2 3+3)+3\}.
+ \label{eq:linear}
+\end{equation}
+The bound holds for arbitrary compact feature menus. For finite menus, the final additive constant
+in \eqref{eq:linear} improves from three to two.
+\end{corollary}
+\begin{proof}
+The gap range is at most $BK$. Rewriting the gap as a maximum of
+$\ip{w}{\phi(x,b)-\phi(x,a)}$ gives
+\[
+ \|g_w-g_v\|_\infty\leq K\|w-v\|_2.
+\]
+After normalizing by $BK$, an $\epsilon B$-cover of the parameter ball is enough. The
+volumetric bound is $(1+2/\epsilon)^d\leq(3/\epsilon)^d$ for
+$\epsilon\leq1$. The finite compact-menu implementation in
+Appendix~\ref{app:technical} adds one to Corollary~\ref{cor:poly}.
+\end{proof}
+
+In the standard normalization $B=1$ and $\cA(x)\subseteq\{a:\|a\|_2\leq1\}$, one has
+$K\leq2$, giving $O(d)$ regret. This improves both general bounds in Table~\ref{tab:comparison}
+and answers the polynomial finite-regret question for the original menu-aware recommendation
+protocol. The distinction from proper online inverse optimization is important. Our vote need not
+be maximized by any single $w$, while proper methods output an objective estimate and take its
+optimal action \citep{sakaue2025,oki2026}. We do not improve their computational guarantees.
+
+\begin{corollary}[Low-rank bilinear rewards]
+\label{cor:lowrank}
+Let $r_W(x,a)=\ip{W}{\Phi(x,a)}_F$ for $m\times n$ matrices with
+$\operatorname{rank}(W)\leq r$ and $\|W\|_F\leq B$. If every feature menu has Frobenius
+diameter at most $K$, then cumulative gap is $O(BKr(m+n))$.
+\end{corollary}
+The proof uses the standard $(C/\epsilon)^{(m+n+1)r}$ cover of the rank-$r$ Frobenius ball
+and appears in Appendix~\ref{app:applications}. The same calculation gives
+$O(Gp\log(1+L))$ for a bounded $p$-parameter class whose normalized gap map has parameter
+Lipschitz constant $L$.
+
+\begin{corollary}[Generalized linear rewards]
+\label{cor:glm}
+Let $r_w(x,a)=\sigma(\ip{w}{\phi(x,a)})\in[0,G]$, where
+$\|w\|_2\leq B$, $\|\phi(x,a)\|_2\leq R$, and $\sigma$ is $L$-Lipschitz.
+Then cumulative gap is
+\[
+ O\left(Gd\left[1+\log\left(1+\frac{BLR}{G}\right)\right]\right).
+\]
+\end{corollary}
+Changing $w$ to $v$ changes the optimal value and the chosen action's value by at most
+$LR\|w-v\|_2$ each. Thus the gap map is $2LR$-Lipschitz, and the generic parameter-cover
+calculation in Appendix~\ref{app:applications} applies. This covers another continuous family
+posed by \citet{joshi2026}.
+
+\begin{corollary}[Bounded ReLU reward networks]
+\label{cor:relu}
+Let $z(x,a)\in\R^{d_0}$ satisfy $\|z(x,a)\|_2\leq R$. Consider depth-$L$ scalar ReLU
+networks with $p$ weights, no biases, layer spectral norms at most $S$, concatenated parameter
+norm at most $B$, and output clipped to $[0,G]$. There is a demonstration learner whose
+cumulative target gap is at most
+\begin{equation}
+ G\left\{p\left[\log_2\left(1+\frac{4BRS^{L-1}\sqrt L}{G}\right)+3\right]+2\right\}.
+ \label{eq:relu}
+\end{equation}
+The same statement covers bounded biases after the standard constant-coordinate augmentation.
+\end{corollary}
+The proof in Appendix~\ref{app:relu} telescopes perturbations through the layers. This is an
+explicit finite-gap result for neural rewards, rather than an assumption that their entropy integral
+is finite. It is parameter-count dependent and information-theoretic. It does not assert that the
+exponentially large proxy vote is a practical neural-network training algorithm.
+
+\section{Suboptimal demonstrations}
+\label{sec:robust}
+
+Suppose now that the observed action has target gap
+$\delta_t=g_{r_*}(x_t,a_t^*)$, and let $\Delta_T=\sum_t\delta_t$. At scale $j$, set
+$\rho_j=2^{-j}/3$, take a $\rho_j$-cover, and use the more tolerant proxy
+$q_{j,h}(x,a)=\ind\{h(x,a)\leq2\rho_j\}$. Initialize with the same priors and predict by
+the shared vote. For fixed $\gamma\in(0,1)$, replace \eqref{eq:hardupdate} by
+\begin{equation}
+ w_{t+1}=w_t(1+\gamma)^{1-q(x_t,\hat a_t)}
+                    (1-\gamma)^{1-q(x_t,a_t^*)}.
+ \label{eq:softupdate}
+\end{equation}
+
+\begin{theorem}[Robust multiscale hedging]
+\label{thm:robust}
+Let
+\[
+ A_\gamma=\frac{\ln(1/(1-\gamma))}{\ln(1+\gamma)},\qquad
+ \mathfrak H_\gamma(\cG)=\sum_{j\geq1}2^{-j}
+ \ln\Ncov(\cG,2^{-j}/3).
+\]
+For every sequence of demonstrations,
+\begin{equation}
+ \sum_{t=1}^T\ell_t\leq
+ 6A_\gamma\Delta_T+
+ \frac{\mathfrak H_\gamma(\cG)+2\ln2}{\ln(1+\gamma)}.
+ \label{eq:robustbound}
+\end{equation}
+Thus fixed $\gamma$, polynomial entropy, and bounded gap give
+$O(\Delta_T+d)$ cumulative gap.
+\end{theorem}
+\begin{proof}[Proof sketch]
+Using the same four weight categories as Lemma~\ref{lem:potential}, the exact potential change is
+$\gamma W_{10}-\gamma W_{01}-\gamma^2W_{00}\leq0$. A target proxy within
+$\rho_j$ calls every action of target gap at most $\rho_j$ good. If it calls the prediction good,
+then $\ell_t\leq3\rho_j=2^{-j}$. If it calls the demonstration bad, then
+$\delta_t>\rho_j$. Taking logs of its final weight gives
+\[
+ M_T(2^{-j})\leq A_\gamma M_T^{\rm dem}(2^{-j}/3)
+ +\frac{\ln\Ncov(\cG,2^{-j}/3)+j\ln2}{\ln(1+\gamma)}.
+\]
+Layer cake and
+$\sum_j2^{-j}M_T^{\rm dem}(2^{-j}/3)\leq6\Delta_T$ prove the result.
+Appendix~\ref{app:robust} gives all details.
+\end{proof}
+
+The coefficient on demonstrator gap can be made arbitrarily close to one. This requires a finer
+geometric scale grid and wider proxy tolerance, which increase only the entropy term.
+\begin{corollary}[Near-unit optimistic comparison]
+\label{cor:optimistic}
+For every $\eta\in(0,1]$, there is a choice of scales, tolerance, and soft-update rate such that
+\begin{equation}
+ \sum_{t=1}^T\ell_t\leq(1+\eta)\Delta_T+
+ O\left(\frac{d\ln(A/\eta)+\ln(1/\eta)}{\eta}\right)
+ \label{eq:optimistic}
+\end{equation}
+whenever $\Ncov(\cG,\epsilon)\leq(A/\epsilon)^d$ and $A\geq1$.
+\end{corollary}
+Appendix~\ref{app:robust-general} proves a more general entropy form. In particular, the learner
+can compete nearly one-for-one with a suboptimal demonstrator while retaining a horizon-free
+complexity penalty.
+
+This is optimistic robustness: exact demonstrations recover a finite bound, while errors cost their
+actual reward gap rather than their count. The theorem is incomparable computationally with the
+efficient $O(d\log T)$ robust linear methods of \citet{sakaue2025,sakaue2026} and the structured
+M-convex result of \citet{oki2026}.
+
+\section{Finite multiscale stress test}
+\label{sec:experiment}
+
+We instantiate the finite algorithm on a two-action continuous class. Let
+$r_w(\varphi,a)=a\ip{w}{v_\varphi}/2$ for unit vectors $w,v_\varphi\in\R^2$ and
+$a\in\{-1,+1\}$. Uniform circular nets are proper gap covers. On every round, an adaptive
+adversary selects the largest-gap current error from a fixed set of probes placed geometrically
+around the target's two decision boundaries. If no probe is an error, it supplies an uninformative
+singleton menu. Each method faces its own adversary, so this is a white-box stress test rather than
+a common-transcript performance comparison.
+
+Figure~\ref{fig:stress} reports 12 target rotations with $T=512$ and $J=9$. The multiscale
+learner uses 6,427 proxies. Its mean cumulative gap is 2.07 and its observed maximum is 2.54,
+below the executable finite-hierarchy certificate 7.67. Single-tolerance learners at
+$\epsilon\in\{1/4,1/32\}$ use 13 and 101 proxies and have mean gaps 88.92 and 21.32. An
+oracle that selects, separately for each target and after seeing the final losses, the best of all nine
+hierarchy tolerances has mean gap 2.00. It selects $\epsilon=1/512$ or $1/1024$ and uses 1,609
+or 3,217 proxies. Thus multiscale is within 3.3\% of this in-hindsight comparator without choosing
+a tolerance. The point is not that an enumerated vote is efficient. It is that one hierarchy adapts
+to losses spanning all displayed resolutions, in the precise finite setting used by the proof.
+
+\begin{figure}[t]
+ \centering
+ \includegraphics[width=0.67\linewidth]{stress_test.pdf}
+ \caption{Cumulative hidden gap under adaptive logarithmic boundary probes. Lines are means and
+ shaded regions are 10th to 90th percentiles over target rotations. The multiscale hierarchy tracks
+ the best fixed tolerance selected in hindsight, while remaining within its finite certificate.}
+ \label{fig:stress}
+\end{figure}
+
+\section{Fast statistical rates and limitations}
+\label{sec:statistical}
+
+Let contexts be i.i.d. from a distribution $D$, while the optimal demonstration may be chosen
+adaptively after seeing each context. Run the online learner for $m$ rounds and return the uniform
+mixture of its round policies.
+
+\begin{corollary}[Online to batch]
+\label{cor:batch}
+Let $B_\cG=\mathfrak H_{\rm dyad}(\cG)+2$. The mixture $\bar\pi_m$ satisfies
+$\E[\Gap_D(\bar\pi_m)]\leq B_\cG/m$. With probability at least $1-\delta$,
+\begin{equation}
+ \Gap_D(\bar\pi_m)\leq
+ \frac{B_\cG+\ln(1/\delta)}{(1-e^{-1})m}.
+ \label{eq:batch}
+\end{equation}
+\end{corollary}
+Here $\Gap_D$ is expected target suboptimality on a fresh context. The proof in
+Appendix~\ref{app:batch} uses the conditional inequality
+$\E[e^{-\ell_t}\mid\mathcal F_{t-1}]\leq
+\exp(-(1-e^{-1})\E[\ell_t\mid\mathcal F_{t-1}])$. Thus polynomial entropy yields the
+fast $O((d+\log(1/\delta))/m)$ rate asked for by the continuous-class problem.
+
+Three limitations delimit the result. First, the class must be totally bounded in the uniform gap
+metric, which is stronger than distribution-dependent entropy. Second, the finite implementation may
+contain $T^{\Theta(d)}$ proxies and optimize a nonconvex vote. Finding a polynomial-time surrogate is
+open. Third, an improper recommendation need not reveal a coherent estimate of the user's objective.
+If parameter recovery or properness is required, our contextual-recommendation corollary does not
+apply. These limitations leave a clear computational question, but they do not affect the claimed
+information-theoretic resolution: continuous reward classes with integrable gap entropy are learnable
+from one action-only demonstration per context with finite total hidden reward gap.
+
+\section*{Reproducibility statement}
+Every formal claim is proved in the main text or appendix. The supplement contains fixed-seed
+scripts for both update invariants and for Figure~\ref{fig:stress}, together with the exact reference
+JSON. The experiment uses no downloaded data or specialized hardware.
+
+\section*{AI use statement}
+Generative AI tools assisted with literature discovery, code scaffolding, algebraic stress tests,
+finite-instance invariant checks, and language editing. The authors independently read every paper
+on which a novelty or comparison claim relies, checked every citation against its source, verified
+all proofs, and executed all reported code. No generated citation, proof step, or empirical output
+was accepted without independent verification. The authors take full responsibility for every
+claim and for the submitted text.
+
+\bibliography{references}
+\bibliographystyle{iclr2027_conference}
+
+\appendix
+
+\section{Technical variants of the main algorithm}
+\label{app:technical}
+
+\subsection{A finite hierarchy for a known horizon}
+
+For horizon $T\geq2$, let $J=\lceil\log_2T\rceil$ and retain only scales $1,\ldots,J$.
+Normalize the priors as
+\[
+ \widetilde\alpha_j=\frac{2^{-j}}{Z_J},\qquad
+ Z_J=\sum_{k=1}^J2^{-k}=1-2^{-J}.
+\]
+Since $\widetilde\alpha_j\geq2^{-j}$, the proof of \eqref{eq:tail} is unchanged for
+$j\leq J$. Layer cake above $2^{-J}$ is therefore bounded by the truncated sum in
+\eqref{eq:mainbound}. The remaining interval contributes at most
+$T2^{-J}\leq1$. Hence the fully finite algorithm satisfies
+\begin{equation}
+ \sum_{t=1}^T\ell_t\leq\mathfrak H_{\rm dyad}(\cG)+3.
+ \label{eq:finite}
+\end{equation}
+It uses $\sum_{j=1}^J\Ncov(\cG,2^{-j-1})$ proxies. For polynomial entropy this can be
+polynomial in $T$ but exponential in $d$. The same truncation adds at most one to
+Theorem~\ref{thm:robust}.
+
+\subsection{Approximate vote maximization}
+
+The infinite vote in \eqref{eq:vote} is absolutely convergent whenever $W_t<\infty$. Suppose
+the learner selects an action whose score is within $\eta_t$ of the supremum, where
+$\eta_t\geq0$ and $E=\sum_t\eta_t<\infty$. The proof of Lemma~\ref{lem:potential} becomes
+\[
+ W_{t+1}-W_t\leq W_{10}-W_{01}\leq\eta_t,
+\]
+so $W_{T+1}\leq1+E$. The threshold bound incurs an additive
+$\log_2(1+E)$, which integrates to the same additive constant in cumulative loss. Taking
+$E\leq1$ gives $\mathfrak H_{\rm dyad}+3$. This also covers nonattained vote suprema. All sums
+can be justified by monotone convergence because the summands are nonnegative and total weight
+is finite.
+
+For compact menus and the finite known-horizon algorithm, no approximation is needed when the
+gap functions are continuous. Each set $\{a:h(x,a)\leq\epsilon_j\}$ is closed, its indicator is
+upper semicontinuous, and a finite nonnegative weighted sum of these indicators attains a maximum.
+
+\section{Complete proof of robust hedging}
+\label{app:robust}
+
+Write $b_d=q(x_t,a_t^*)$ and $b_p=q(x_t,\hat a_t)$. Let $W_{b_db_p}$ denote current
+weight in each category. Vote maximality gives $W_{10}\leq W_{01}$. Under
+\eqref{eq:softupdate}, the four multiplicative factors are
+\[
+ (1-\gamma^2),\quad (1-\gamma),\quad (1+\gamma),\quad 1
+\]
+for categories $00,01,10,11$, respectively. Therefore
+\[
+ W_{t+1}-W_t=-\gamma^2W_{00}-\gamma W_{01}+\gamma W_{10}\leq0.
+\]
+
+Fix scale $j$ and a center $h_j$ with
+$\|h_j-g_{r_*}\|_\infty\leq\rho_j$. If its proxy calls $\hat a_t$ good, then
+\[
+ \ell_t\leq h_j(x_t,\hat a_t)+\rho_j\leq3\rho_j=2^{-j}.
+\]
+If it calls $a_t^*$ bad, then
+$g_{r_*}(x_t,a_t^*)\geq h_j(x_t,a_t^*)-\rho_j>\rho_j$.
+Let $P_j$ and $D_j$ count rounds on which this target proxy calls the prediction and demonstration
+bad. Its final weight is exactly
+\[
+ \frac{2^{-j}}{|C_j|}(1+\gamma)^{P_j}(1-\gamma)^{D_j}\leq1.
+\]
+Consequently,
+\begin{align}
+ M_T(2^{-j})&\leq P_j\\
+ &\leq
+ \frac{\ln|C_j|+j\ln2+D_j\ln(1/(1-\gamma))}{\ln(1+\gamma)}\\
+ &\leq A_\gamma M_T^{\rm dem}(2^{-j}/3)
+ +\frac{\ln\Ncov(\cG,2^{-j}/3)+j\ln2}{\ln(1+\gamma)}.
+ \label{eq:robusttail}
+\end{align}
+For any $z\in[0,1]$, if $j_0$ is the first integer with $2^{-j_0}<3z$, then
+\[
+ \sum_{j\geq1}2^{-j}\ind\{z>2^{-j}/3\}
+ \leq\sum_{j\geq j_0}2^{-j}=2^{-j_0+1}<6z.
+\]
+Summing this inequality over demonstration gaps proves
+\[
+ \sum_{j\geq1}2^{-j}M_T^{\rm dem}(2^{-j}/3)\leq6\Delta_T.
+\]
+Integrating \eqref{eq:robusttail} over dyadic loss intervals and using
+$\sum_jj2^{-j}=2$ proves \eqref{eq:robustbound}.
+
+\subsection{General grid and near-unit comparison}
+\label{app:robust-general}
+
+Fix a geometric ratio $\beta>1$ and a proxy-width parameter $c>1$. Set
+\[
+ \theta_j=\beta^{-j},\qquad
+ \alpha_j=(\beta-1)\beta^{-j},\qquad
+ \rho_j=\frac{\theta_j}{c+1}.
+\]
+The priors sum to one. Use a $\rho_j$-cover and let a proxy call an action good when its center
+gap is at most $c\rho_j$. The soft update remains \eqref{eq:softupdate}. A target proxy that
+calls the prediction good certifies target gap at most $(c+1)\rho_j=\theta_j$. If it calls the
+demonstration bad, that demonstration has target gap greater than
+$(c-1)\rho_j=\kappa\theta_j$, where $\kappa=(c-1)/(c+1)$. The target-weight argument therefore
+gives
+\begin{equation}
+ M_T(\theta_j)\leq A_\gamma M_T^{\rm dem}(\kappa\theta_j)
+ +\frac{\ln\Ncov(\cG,\rho_j)+\ln(1/\alpha_j)}{\ln(1+\gamma)}.
+ \label{eq:generaltail}
+\end{equation}
+The width of the layer $(\theta_j,\theta_{j-1}]$ is exactly $\alpha_j$. For any $z\in[0,1]$,
+the geometric tail telescopes to
+\[
+ \sum_{j\geq1}\alpha_j\ind\{z>\kappa\theta_j\}
+ <\frac{\beta}{\kappa}z.
+\]
+Consequently,
+\begin{equation}
+ \sum_{t=1}^T\ell_t\leq
+ \frac{\beta A_\gamma}{\kappa}\Delta_T+
+ \frac{\mathfrak H_{\beta,c}(\cG)+P_\beta}{\ln(1+\gamma)},
+ \label{eq:generalrobust}
+\end{equation}
+where
+\begin{align*}
+ \mathfrak H_{\beta,c}(\cG)
+ &=\sum_{j\geq1}\alpha_j
+ \ln\Ncov\left(\cG,\frac{\beta^{-j}}{c+1}\right),\\
+ P_\beta
+ &=\sum_{j\geq1}\alpha_j\ln(1/\alpha_j)
+ =\ln\frac{\beta}{\beta-1}+\frac{\ln\beta}{\beta-1}.
+\end{align*}
+Theorem~\ref{thm:robust} is the special case $\beta=c=2$.
+
+To prove Corollary~\ref{cor:optimistic}, choose
+\[
+ \gamma=\frac{\eta}{16},\qquad
+ \beta=1+\frac{\eta}{16},\qquad
+ c=1+\frac{16}{\eta}.
+\]
+For $\gamma\leq1/2$,
+\[
+ A_\gamma
+ \leq\frac{1+\gamma}{1-\gamma}
+ \leq1+\frac{\eta}{4}.
+\]
+Also $1/\kappa=1+\eta/8$. Multiplying the three factors shows
+$\beta A_\gamma/\kappa\leq1+\eta$ for $\eta\in(0,1]$. Under the polynomial entropy
+assumption,
+\begin{align*}
+ \mathfrak H_{\beta,c}(\cG)
+ &\leq d\left[\ln(A(c+1))+
+ \frac{\beta\ln\beta}{\beta-1}\right]
+ \leq d[\ln(18A/\eta)+2],\\
+ P_\beta&\leq\ln(17/\eta)+1,\\
+ \frac{1}{\ln(1+\gamma)}&\leq\frac{17}{\eta}.
+\end{align*}
+Substitution into \eqref{eq:generalrobust} proves \eqref{eq:optimistic}.
+
+\section{Covering calculations}
+\label{app:applications}
+
+\subsection{Linear rewards and gap geometry}
+
+For completeness, fix an action $a$ and write
+\[
+ g_w(x,a)=\max_{b\in\cA(x)}\ip{w}{\phi(x,b)-\phi(x,a)}.
+\]
+For any $w,v$, the elementary inequality
+$|\max_b f_b-\max_b k_b|\leq\max_b|f_b-k_b|$ gives
+\begin{align*}
+ |g_w(x,a)-g_v(x,a)|
+ &\leq\max_{b\in\cA(x)}
+ |\ip{w-v}{\phi(x,b)-\phi(x,a)}|\\
+ &\leq K\|w-v\|_2.
+\end{align*}
+The same expression gives $g_w(x,a)\leq BK$. The Euclidean ball of radius $B$ has an
+$\eta B$-net with cardinality at most $(1+2/\eta)^d$, by comparing volumes of disjoint
+$\eta B/2$ balls around a maximal separated set. This proves Corollary~\ref{cor:linear}.
+
+\subsection{Low-rank bilinear rewards}
+
+The set
+\[
+ \{W\in\R^{m\times n}:\operatorname{rank}(W)\leq r,\ \|W\|_F\leq B\}
+\]
+has an $\eta B$-net in Frobenius norm of cardinality at most
+$(9/\eta)^{(m+n+1)r}$. One way to obtain this standard bound is to cover the two Stiefel
+factors and the $r$ singular values in a compact singular-value decomposition, then combine the
+three approximation errors. The same maximum-difference calculation as above gives
+\[
+ \|g_W-g_V\|_\infty\leq K\|W-V\|_F,
+ \qquad 0\leq g_W\leq BK.
+\]
+Corollary~\ref{cor:poly} with entropy exponent $(m+n+1)r$ and $A=9$ proves
+Corollary~\ref{cor:lowrank}.
+
+\subsection{Generic parameterization}
+
+Let $\Theta\subset\R^p$ have an $\eta$-cover of size at most $(C/\eta)^p$. Suppose gaps lie
+in $[0,G]$ and
+$\|g_\theta-g_{\theta'}\|_\infty\leq L\|\theta-\theta'\|$. If the parameter set has
+radius $B$, then a normalized gap cover at accuracy $\epsilon$ is induced by a parameter cover at
+radius $G\epsilon/L$. Thus
+\[
+ \Ncov(\cG/G,\epsilon)\leq
+ \left(\frac{CBL}{G\epsilon}\right)^p
+\]
+whenever $BL/G\geq1$, and the harmless replacement by
+$C(1+BL/G)/\epsilon$ covers all cases. Corollary~\ref{cor:poly} gives
+$O(Gp[1+\log(1+BL/G)])$.
+
+\subsection{Bounded ReLU networks}
+\label{app:relu}
+
+Write the unclipped depth-$L$ network as
+\[
+ f_W(z)=W_L\sigma\bigl(W_{L-1}\sigma(\cdots\sigma(W_1z))\bigr),
+\]
+where $W_L$ has one row and $\sigma(u)=\max\{u,0\}$ coordinatewise. Clipping to $[0,G]$
+is nonexpansive. For two parameter tuples $W,V$, insert one layer at a time. ReLU is
+1-Lipschitz and fixes zero, while every layer has spectral norm at most $S$. Thus
+\begin{align*}
+ |f_W(z)-f_V(z)|
+ &\leq R S^{L-1}\sum_{l=1}^L\|W_l-V_l\|_F\\
+ &\leq R S^{L-1}\sqrt L\,\|W-V\|_2.
+\end{align*}
+The first line follows because the perturbation at any one layer is preceded and followed by
+$L-1$ maps whose product Lipschitz constant is at most $S^{L-1}$. Maximization and subtraction
+then give
+\[
+ \|g_W-g_V\|_\infty
+ \leq2RS^{L-1}\sqrt L\,\|W-V\|_2.
+\]
+The allowed parameter set lies in a Euclidean $p$-ball of radius $B$. Its radius-$u$ covering
+number is at most $(1+2B/u)^p$. Taking
+$u=G\epsilon/(2RS^{L-1}\sqrt L)$ yields
+\[
+ \Ncov(\cG/G,\epsilon)
+ \leq\left(\frac{1+4BRS^{L-1}\sqrt L/G}{\epsilon}\right)^p,
+ \qquad \epsilon\leq1.
+\]
+Corollary~\ref{cor:poly} proves \eqref{eq:relu}. Bias vectors can be represented by adding a
+constant coordinate at each layer. The same calculation then applies with the corresponding
+augmented input and operator-norm bounds.
+
+\section{Lower-bound details}
+\label{app:lower}
+
+For $w\in[-1,1]^d$, define
+\[
+ r_w(i,a)=\frac{1+aw_i}{2},\qquad
+ g_w(i,a)=\frac{|w_i|-aw_i}{2}.
+\]
+At a vertex, the two rewards are one and zero, hence a wrong action has gap one.
+
+For $w,v\in[1/2,1]^d$, action $+1$ is optimal at every context, and
+\[
+ \sup_{i,a}|g_w(i,a)-g_v(i,a)|=\|w-v\|_\infty.
+\]
+Therefore the positive subcube requires at least $(c/\epsilon)^d$ balls and admits at most
+$(C/\epsilon)^d$ balls for numerical constants $c,C$. The full cube also admits such an upper
+bound because the displayed gap map is Lipschitz in $\ell_\infty$. This proves the entropy order.
+
+Under a uniform prior on the vertices, the observable history before round $i$ contains only
+$w_1,\ldots,w_{i-1}$. It is independent of $w_i$. Conditional on any learner randomness, either
+action is therefore wrong with probability $1/2$. The first $d$ contexts contribute expected loss
+$d/2$. Yao's minimax principle converts this distributional lower bound for deterministic learners
+to a worst-case expected lower bound for randomized learners.
+
+\section{Online-to-batch proof}
+\label{app:batch}
+
+Let $\pi_t$ be the policy used on round $t$, based on the first $t-1$ samples, and let
+$L_t\in[0,1]$ be its realized target gap. Write
+\[
+ \mu_t=\E[L_t\mid\mathcal F_{t-1}]=\Gap_D(\pi_t).
+\]
+Convexity of $e^{-x}$ on $[0,1]$ gives
+$e^{-x}\leq1-(1-e^{-1})x$. Hence, with $c=1-e^{-1}$,
+\[
+ \E[e^{-L_t}\mid\mathcal F_{t-1}]
+ \leq1-c\mu_t\leq e^{-c\mu_t}.
+\]
+It follows that
+\[
+ Z_s=\exp\left(c\sum_{t=1}^s\mu_t-\sum_{t=1}^sL_t\right)
+\]
+is a nonnegative supermartingale with $\E Z_0=1$. Markov's inequality gives, with probability
+at least $1-\delta$,
+\[
+ c\sum_{t=1}^m\mu_t
+ \leq\sum_{t=1}^mL_t+\ln(1/\delta)
+ \leq B_\cG+\ln(1/\delta).
+\]
+The population gap of the uniform mixture is $m^{-1}\sum_t\mu_t$, proving
+\eqref{eq:batch}. Taking expectations and using the independence of each fresh $x_t$ from
+$\pi_t$ gives the expectation statement directly.
+
+\section{Executable invariant checks}
+\label{app:artifact}
+
+The supplementary artifact contains three small NumPy programs. The first constructs finite linear
+reward covers and checks, round by round, that total weight never increases, every target proxy
+survives, every large target gap doubles it, each threshold count obeys its proof bound, and cumulative
+gap obeys the truncated entropy sum. The second injects suboptimal demonstrations and checks the soft
+potential, target-proxy log inequality, and robust cumulative bound. The third reproduces
+Figure~\ref{fig:stress}, its proxy counts, and every numeric value reported in
+Section~\ref{sec:experiment} from one fixed random seed. These scripts are finite-precision
+consistency checks, not evidence in place of the proofs.
+
+\end{document}

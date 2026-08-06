@@ -8,7 +8,7 @@ Learning from correct demonstrations is harder than supervised learning when man
 
 The idea is to hedge in one shared vote over tolerant optimality tests at every accuracy scale. A target reward has one surviving proxy per scale, and a prediction with gap above that scale doubles the proxy. This yields the simultaneous tail bound
 
-$$\left|\{\, t : \ell_t > 2^{-j} \,\}\right| \le \log_2 N_{\mathrm{cov}}(\mathcal{G}, 2^{-j-1}) + j,$$
+$$\left|\\{\\, t : \ell_t > 2^{-j} \\,\\}\right| \le \log_2 N_{\mathrm{cov}}(\mathcal{G}, 2^{-j-1}) + j,$$
 
 where $\mathcal{G}$ is the class of optimality-gap functions and $N_{\mathrm{cov}}$ is its covering number. Integrating the tails bounds the cumulative hidden gap by a metric-entropy integral, independently of the number of rounds. Polynomial entropy $(A/\epsilon)^d$ gives $O(d \log A)$ total gap and a fast $O(d/m)$ statistical rate.
 

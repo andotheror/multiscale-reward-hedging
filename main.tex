@@ -52,11 +52,14 @@ gap bounded by a metric-entropy integral, independently of the number of rounds.
 entropy $(A/\epsilon)^d$ gives $O(d\log A)$ total gap and a fast $O(d/m)$ statistical rate.
 For bounded linear contextual recommendation, the result is $O(d)$ regret for arbitrary compact
 menus. This is the first polynomial finite bound without structural restrictions on the menus,
-at the price of improper and generally inefficient prediction. We also prove an $\Omega(d)$ lower
+at the price of improper prediction. Although the general vote can be expensive, it is exactly
+polynomial-time for one-dimensional Lipschitz parameter curves. Fixed-radius rank-two
+recommendation takes $O(KT^2)$ time for menus of size $K$. We also prove an $\Omega(d)$ lower
 bound, low-rank and bounded ReLU-network corollaries, and a robust theorem that adds only the
 demonstrator's cumulative suboptimality. A reproducible adaptive stress test illustrates the
-predicted scale adaptation and verifies the finite certificate. The proof uses only action
-demonstrations and never observes a reward or a loss.
+predicted scale adaptation. After factorization, an exact MovieLens audit runs in 1.7 CPU seconds across ten users and
+improves mean latent gap over both a demonstrated-rating policy and a proper online baseline.
+The learner uses only action demonstrations and never observes a reward or a loss.
 \end{abstract}
 
 \section{Introduction}
@@ -77,7 +80,9 @@ low-rank bilinear scores, and neural rewards as motivating examples. Applying a 
 discretization does not answer the question. An $\epsilon$-cover gives the familiar tradeoff
 $T\epsilon+\log\Ncov(\epsilon)$, which is $\Theta(d\log T)$ for a $d$-parameter class.
 
-The same barrier appears independently in contextual recommendation. Here a learner sees a
+The same barrier appears independently in contextual recommendation. Proper algorithms progressed
+from $O(\sqrt T)$ regret \citep{barmann2017} to polynomial-time $O(d^4\log T)$ regret
+\citep{besbes2023}. More recent work sharpens the dimension dependence. Here a learner sees a
 menu $X_t\subset\R^d$, recommends $\hat x_t$, and then observes a user's optimal choice $x_t^*$
 for an unknown linear utility. The best general bounds have been $O(d\log T)$ or
 $\exp(O(d\log d))$ \citep{gollapudi2021,sakaue2025}. A 2026 result obtains finite
@@ -109,19 +114,24 @@ Our contributions are:
  when parameters have radius $B$ and each menu has diameter $K$. Low-rank $m\times n$
  bilinear rewards have $O(BKr(m+n))$ regret. For a $p$-parameter depth-$L$ bounded ReLU
  reward network, we obtain an explicit $O(Gp[1+\log(1+BRS^{L-1}\sqrt L/G)])$ bound.
+ \item The finite algorithm is exact and polynomial-time when the gap functions follow a
+ one-dimensional Lipschitz curve. It uses $O(T)$ proxies, $O(KT^2)$ total time, and $O(T)$
+ memory for fixed geometric constants. This includes fixed-radius rank-two recommendation with
+ arbitrary finite menus.
  \item We prove a matching $\Omega(d)$ lower bound for a continuous class with entropy exponent
  $d$. Under i.i.d. contexts, online-to-batch conversion gives population gap
  $O((d+\log(1/\delta))/m)$ with high probability.
  \item A soft multiscale update handles suboptimal demonstrations. If their cumulative target gap
  is $\Delta_T$, the learner incurs $O(\Delta_T+d)$ for polynomial-entropy classes. No reward or
- correctness bit is observed in either algorithm. A finite two-action stress test verifies every
- update invariant and exhibits the scale-adaptive behavior.
+ correctness bit is observed in either algorithm. A finite stress test verifies the scale-adaptive
+ behavior. A second deterministic audit uses actual MovieLens ratings as suboptimal
+ demonstrations for ten rank-two preference circles.
 \end{itemize}
 
-The result is information-theoretic. Cover enumeration and vote maximization can be expensive,
-and the linear action predictor is generally improper. This limitation is essential to the scope of
-our contextual-recommendation claim and separates it from efficient methods that predict one
-objective vector \citep{sakaue2025,sakaue2026}.
+The general-dimensional result is information-theoretic. Cover enumeration can be expensive and
+the action predictor is improper. Section~\ref{sec:efficient} isolates a nontrivial case where the
+same exact algorithm is polynomial-time. Proper objective estimation remains distinct
+\citep{sakaue2025,sakaue2026}.
 
 \section{Problem and closest work}
 \label{sec:setup}
@@ -167,17 +177,25 @@ shown, using partial-feedback Littlestone dimensions over collections of policy 
 result does not control real-valued reward gap or connect reward-parameter entropy to regret.
 In the same 0--1 setting, \citet{pour2026} give exact tree-dimension characterizations for
 mistake-unknown, mistake-known, and set-valued feedback, including infinite multi-label classes.
-These combinatorial characterizations decide whether finitely many validity mistakes are possible.
-They neither bound graded reward gap nor derive finite guarantees from continuous reward-parameter
-entropy.
-\citet{raman2024} study the stronger feedback model that reveals the entire acceptable set.
+Their tree dimensions do not grade reward gap or connect parameter entropy. \citet{raman2024}
+reveal the entire acceptable set. \citet{cohen2026} instead predict sets and receive sampled
+precision or recall membership bits, rather than one demonstrated action with hidden correctness.
 
 \paragraph{Closest multiscale result.}
-\citet{doronarad2026} recently bounded realizable online regression by a Dudley-type entropy
-potential. Their protocol reveals the exact numeric label after every prediction. In our protocol,
+\citet{attias2023} characterize minimax realizable online regression by a scaled-Littlestone
+dimension. Building on that characterization, \citet{doronarad2026} bound the dimension by a
+Dudley-type entropy potential. Both protocols reveal the exact numeric label after every prediction. In our protocol,
 the numeric target gap and even the correctness of the prediction stay hidden. Our entropy shape is
 related, but the tolerant-proxy reduction and its one-vote potential are specific to action-only
 feedback.
+
+\paragraph{Online inverse optimization.}
+\citet{barmann2017} give a proper exponential-weights learner with $O(\sqrt T)$ regret over
+arbitrary optimization-oracle menus. \citet{besbes2023} introduce inverse exploration and a
+polynomial-time ellipsoidal-cone method with $O(d^4\log T)$ general regret. The line culminating
+in $O(d\log T)$ and structured finite bounds is summarized in Table~\ref{tab:comparison}. Our
+general $O(d)$ result is improper and expensive, while Section~\ref{sec:efficient} gives an exact
+polynomial-time slice when the intrinsic parameter dimension is one.
 
 Two concurrent preprints clarify complementary frontiers. \citet{jimenez2026} give
 polynomial-time mistake-bounded generators for conjunctions, parities, and monotone Boolean
@@ -198,13 +216,14 @@ provide a useful computational counterpart to our information-theoretic result.
 Setting & prior general guarantee & additional restriction & this work \\
 \midrule
 Correct demonstrations & $O(\log|\cR|)$ & finite $\cR$ & entropy integral \\
+Inverse optimization & $O(d^4\log T)$ & proper, efficient & $O(d)$ \\
 Linear recommendation & $O(d\log T)$ & efficient & $O(d)$ \\
 Linear recommendation & $\exp(O(d\log d))$ & efficient & $O(d)$ \\
 M-convex recommendation & $O(d\log d)$ & M-convex menus & $O(d)$ \\
 \bottomrule
 \end{tabular}
-\caption{Cumulative hidden reward gap. Our recommendation bound permits arbitrary bounded menus,
-but uses an improper and generally inefficient action predictor.}
+\caption{Cumulative hidden reward gap. Our general bound permits arbitrary bounded menus but is
+improper and can be inefficient. Its rank-two fixed-radius slice is exact and polynomial-time.}
 \label{tab:comparison}
 \end{table}
 
@@ -409,6 +428,52 @@ protocol. The distinction from proper online inverse optimization is important. 
 be maximized by any single $w$, while proper methods output an objective estimate and take its
 optimal action \citep{sakaue2025,oki2026}. We do not improve their computational guarantees.
 
+\subsection{An exact polynomial-time slice}
+\label{sec:efficient}
+
+The exponential dependence above is not unavoidable. It disappears when the gap class has
+one-dimensional intrinsic geometry.
+
+\begin{proposition}[Exact runtime on a Lipschitz curve]
+\label{prop:runtime}
+Suppose every normalized gap function is $g_s$ for some $s\in[0,Q]$ and
+$\|g_s-g_{s'}\|_\infty\leq L|s-s'|$. Assume finite menus of size at most $k$ and reward
+evaluation cost $C$, with $T\geq2$. The known-horizon hard algorithm is exact, uses at most
+\begin{equation}
+ P_T\leq \lceil\log_2T\rceil+8LQT
+ \label{eq:proxy-runtime}
+\end{equation}
+proxies, and takes $O(kCTP_T)$ total time and $O(P_T+k)$ memory. The robust algorithm has
+the same guarantees with $8$ replaced by $12$.
+\end{proposition}
+\begin{proof}
+Partitioning $[0,Q]$ into equal subintervals and taking their midpoints gives a proper
+$\epsilon$-cover of size at most $1+LQ/\epsilon$. For the hard hierarchy, summing at
+$\epsilon_j=2^{-j-1}$ over $j\leq J=\lceil\log_2T\rceil$ gives
+$P_T\leq J+LQ(2^{J+2}-4)\leq J+8LQT$. At each round, evaluating all $k$ rewards
+for one proxy gives its gaps and tolerant set in $O(kC)$ time. Streaming over proxies computes
+all votes and updates. The robust cover radius $2^{-j}/3$ gives $J+12LQT$ proxies.
+\end{proof}
+
+\begin{corollary}[Efficient fixed-radius rank-two recommendation]
+\label{cor:ranktwo}
+Let
+$r_\vartheta(x,a)=b(x,a)+\ip{B(\cos\vartheta,\sin\vartheta)}{\phi(x,a)}$, where
+$\vartheta\in[0,2\pi]$, feature-menu diameter is at most $D$, menu cardinality is at most $k$,
+and all gaps are at most $G>0$. The exact finite algorithm has cumulative gap at most
+\begin{equation}
+ G\left\{\log_2\left(1+\frac{2\pi BD}{G}\right)+6\right\}
+ \label{eq:ranktwo-gap}
+\end{equation}
+and total time $O(kC[1+BD/G]T^2)$. The robust version is also exact and polynomial-time,
+with cumulative gap $O_\gamma(\Delta_T+G[1+\log(1+BD/G)])$.
+\end{corollary}
+Indeed, changing the angle by $u$ changes the normalized gap by at most $(BD/G)|u|$.
+Thus Proposition~\ref{prop:runtime} applies with $Q=2\pi$, while the circle has normalized
+covering number at most $(1+2\pi BD/G)/\epsilon$. Corollary~\ref{cor:poly} and the one-unit
+finite-hierarchy truncation prove \eqref{eq:ranktwo-gap}. The menus remain arbitrary. The vote is
+still potentially improper, but it is enumerated exactly rather than approximated by a surrogate.
+
 \begin{corollary}[Low-rank bilinear rewards]
 \label{cor:lowrank}
 Let $r_W(x,a)=\ip{W}{\Phi(x,a)}_F$ for $m\times n$ matrices with
@@ -519,8 +584,10 @@ actual reward gap rather than their count. The theorem is incomparable computati
 efficient $O(d\log T)$ robust linear methods of \citet{sakaue2025,sakaue2026} and the structured
 M-convex result of \citet{oki2026}.
 
-\section{Finite multiscale stress test}
+\section{Finite audits}
 \label{sec:experiment}
+
+\subsection{Adaptive stress test}
 
 We instantiate the finite algorithm on a two-action continuous class. Let
 $r_w(\varphi,a)=a\ip{w}{v_\varphi}/2$ for unit vectors $w,v_\varphi\in\R^2$ and
@@ -530,7 +597,7 @@ around the target's two decision boundaries. If no probe is an error, it supplie
 singleton menu. Each method faces its own adversary, so this is a white-box stress test rather than
 a common-transcript performance comparison.
 
-Figure~\ref{fig:stress} reports 12 target rotations with $T=512$ and $J=9$. The multiscale
+The left panel of Figure~\ref{fig:audits} reports 12 target rotations with $T=512$ and $J=9$. The multiscale
 learner uses 6,427 proxies. Its mean cumulative gap is 2.07 and its observed maximum is 2.54,
 below the executable finite-hierarchy certificate 7.67. Single-tolerance learners at
 $\epsilon\in\{1/4,1/32\}$ use 13 and 101 proxies and have mean gaps 88.92 and 21.32. An
@@ -540,14 +607,43 @@ or 3,217 proxies. Thus multiscale is within 3.3\% of this in-hindsight comparato
 a tolerance. The point is not that an enumerated vote is efficient. It is that one hierarchy adapts
 to losses spanning all displayed resolutions, in the precise finite setting used by the proof.
 
+\subsection{MovieLens rank-two audit}
+
+We next instantiate Corollary~\ref{cor:ranktwo} on MovieLens 100K, which contains 100,000
+integer ratings from 943 users on 1,682 movies \citep{harper2015}. A deterministic biased rank-two
+matrix factorization has training RMSE $0.8504$. For each of the ten users with most ratings, we
+freeze the item biases and factors, fix the fitted user-vector norm, and hide only its direction on
+the circle. We normalize the entire resulting reward family to gap range one. Each of 256 rounds
+draws a ten-movie menu from that user's rated movies. The demonstrated action is the movie with
+highest actual rating, with identifier tie-breaking independent of the hidden target. It need not
+maximize the fitted latent reward, so we run the robust hierarchy with $\gamma=1/4$.
+
+Each user has 4,810 proper proxies. After factorization, the full ten-user online audit, including
+a baseline, takes 1.62 CPU seconds. Mean cumulative latent gap is $3.53$ for multiscale, $14.82$
+for the demonstrated-rating policy, and $7.74$ for a proper pairwise-hinge learner with unit-circle
+retraction. The corresponding medians are $2.90$, $13.78$, and $5.49$. Multiscale improves on the
+demonstrator for all ten users and on the proper learner for seven. Every potential stays at most one,
+and every run is below its executable robust certificate. Figure~\ref{fig:audits} shows both audits.
+
 \begin{figure}[t]
  \centering
- \includegraphics[width=0.67\linewidth]{stress_test.pdf}
- \caption{Cumulative hidden gap under adaptive logarithmic boundary probes. Lines are means and
- shaded regions are 10th to 90th percentiles over target rotations. The multiscale hierarchy tracks
- the best fixed tolerance selected in hindsight, while remaining within its finite certificate.}
- \label{fig:stress}
+ \begin{minipage}{0.49\linewidth}
+  \centering\includegraphics[width=\linewidth]{stress_test.pdf}
+ \end{minipage}
+ \begin{minipage}{0.49\linewidth}
+  \centering\includegraphics[width=\linewidth]{movielens_audit.pdf}
+ \end{minipage}
+ \caption{\textbf{Left:} adaptive boundary stress test, with means and 10th--90th percentiles over
+ target rotations. \textbf{Right:} MovieLens audit, with means and 10th--90th percentiles over ten
+ users. All gaps are hidden from the learners.}
+ \label{fig:audits}
 \end{figure}
+
+This audit is deliberately modest. The fitted model defines the latent target and is not evaluated
+for held-out prediction. Menus are resampled from historical ratings, whose exposure is shaped by
+the MovieLens interface and prior recommenders \citep{harper2015}. The experiment tests the exact
+algorithm on non-synthetic menus and noisy demonstrations. It is not a production recommender
+benchmark.
 
 \section{Fast statistical rates and limitations}
 \label{sec:statistical}
@@ -575,16 +671,17 @@ fast $O((d+\log(1/\delta))/m)$ rate asked for by the continuous-class problem.
 Three limitations delimit the result. First, the class must be totally bounded in the uniform gap
 metric, which is stronger than distribution-dependent entropy. Second, the finite implementation may
 contain $T^{\Theta(d)}$ proxies and optimize a nonconvex vote. Finding a polynomial-time surrogate is
-open. Third, an improper recommendation need not reveal a coherent estimate of the user's objective.
+open beyond tractable geometries such as Proposition~\ref{prop:runtime}. Third, an improper
+recommendation need not reveal a coherent estimate of the user's objective.
 If parameter recovery or properness is required, our contextual-recommendation corollary does not
-apply. These limitations leave a clear computational question, but they do not affect the claimed
-information-theoretic resolution: continuous reward classes with integrable gap entropy are learnable
-from one action-only demonstration per context with finite total hidden reward gap.
+apply. Within this scope, integrable gap entropy yields finite total hidden gap from action-only
+demonstrations.
 
 \section*{Reproducibility statement}
 Every formal claim is proved in the main text or appendix. The supplement contains fixed-seed
-scripts for both update invariants and for Figure~\ref{fig:stress}, together with the exact reference
-JSON. The experiment uses no downloaded data or specialized hardware.
+scripts for both update invariants and both panels of Figure~\ref{fig:audits}, together with exact
+reference JSON. The synthetic audit needs no downloaded data. The MovieLens script fetches the
+public 100K release from GroupLens and uses no specialized hardware.
 
 \bibliography{references}
 \bibliographystyle{iclr2027_conference}
@@ -891,13 +988,14 @@ $\pi_t$ gives the expectation statement directly.
 \section{Executable invariant checks}
 \label{app:artifact}
 
-The supplementary artifact contains three small NumPy programs. The first constructs finite linear
+The supplementary artifact contains four small NumPy programs. The first constructs finite linear
 reward covers and checks, round by round, that total weight never increases, every target proxy
 survives, every large target gap doubles it, each threshold count obeys its proof bound, and cumulative
 gap obeys the truncated entropy sum. The second injects suboptimal demonstrations and checks the soft
-potential, target-proxy log inequality, and robust cumulative bound. The third reproduces
-Figure~\ref{fig:stress}, its proxy counts, and every numeric value reported in
-Section~\ref{sec:experiment} from one fixed random seed. These scripts are finite-precision
+potential, target-proxy log inequality, and robust cumulative bound. The third reproduces the left
+panel of Figure~\ref{fig:audits}, its proxy counts, and its numeric values. The fourth downloads
+MovieLens 100K and reproduces the right panel, runtimes, per-user results, and robust certificates.
+All use fixed random seeds. These scripts are finite-precision
 consistency checks, not evidence in place of the proofs.
 
 \end{document}

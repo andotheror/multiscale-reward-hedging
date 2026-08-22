@@ -29,7 +29,7 @@ The learner uses only action demonstrations and never observes a reward or a los
 
 ## Keywords
 
-multiscale, reward, hedging, correct, demonstrations, learning, harder, than, supervised
+imitation learning, learning from demonstrations, reward ambiguity, multiscale hedging, inverse reinforcement learning, optimality tests
 
 ## Files
 

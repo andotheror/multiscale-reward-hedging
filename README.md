@@ -33,8 +33,7 @@ imitation learning, learning from demonstrations, reward ambiguity, multiscale h
 
 ## Files
 
-- `main.pdf`
-- `main.tex`
-- `references.bib`
-- `iclr2027_conference.sty`, `iclr2027_conference.bst`, `natbib.sty`, `fancyhdr.sty`
-- `main.pdf.ots`, `README.md.ots` OpenTimestamps priority proofs
+- `main_old_2026-07-31.pdf`, the paper as first published, with its OpenTimestamps proof `main_old_2026-07-31.pdf.ots`.
+- `main.pdf`, the current version.
+- source: `iclr2027_conference.bst`, `iclr2027_conference.sty`, `main.tex`, `references.bib`.
+- also: `artifact`, `artifact.zip`, `main.bbl`, `movielens_audit.pdf`, `stress_test.pdf`.
